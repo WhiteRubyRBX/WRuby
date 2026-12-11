@@ -162,7 +162,7 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                 withContext(Dispatchers.IO) {
                     database.recordPlay(track.id, 0L, completed = false, skipped = false)
                 }
-                refreshLibrary()
+                recent = withContext(Dispatchers.IO) { database.recentTracks(20) }
             } catch (error: Exception) {
                 playbackError = error.message ?: "Não foi possível resolver o áudio."
                 isPlaying = false
