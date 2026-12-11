@@ -13,8 +13,8 @@ data class ListeningSignal(
 )
 
 /**
- * A local, explainable ranking engine. It ranks online catalog metadata; it does not
- * search for, download, cache, or play local audio files.
+ * A local, explainable ranking engine. It ranks online catalog metadata only.
+ * The same seed produces the same order, which keeps tests reproducible.
  */
 class MixEngine {
     fun buildMix(
@@ -27,25 +27,42 @@ class MixEngine {
     ): List<Track> {
         if (candidates.isEmpty() || limit <= 0) return emptyList()
 
-        val signalByTrack = signals.associateBy { it.trackId }
-        val artistCounts = signals.groupingBy { it.trackId }.eachCount()
-        val affinityGenres = mutableMapOf<String, Double>()
-        val affinityTags = mutableMapOf<String, Double>()
+        val signalByTrack = signals
+            .groupBy { it.trackId }
+            .mapValues { (_, values) ->
+                ListeningSignal(
+                    trackId = values.first().trackId,
+                    plays = values.sumOf { it.plays }.coerceAtLeast(0),
+                    skips = values.sumOf { it.skips }.coerceAtLeast(0),
+                    completedPlays = values.sumOf { it.completedPlays }.coerceAtLeast(0),
+                    lastPlayedAt = values.mapNotNull { it.lastPlayedAt }.maxOrNull()
+                )
+            }
+        val candidateById = candidates.distinctBy { it.id }.associateBy { it.id }
+        val genreAffinity = mutableMapOf<String, Double>()
+        val tagAffinity = mutableMapOf<String, Double>()
         val artistAffinity = mutableMapOf<String, Double>()
 
-        signals.forEach { signal ->
-            val track = candidates.firstOrNull { it.id == signal.trackId } ?: return@forEach
-            val engagement = (signal.completedPlays * 1.0 + signal.plays * 0.35 - signal.skips * 0.8)
-                .coerceAtLeast(0.0)
-            track.genres.forEach { affinityGenres[it] = (affinityGenres[it] ?: 0.0) + engagement }
-            track.tags.forEach { affinityTags[it] = (affinityTags[it] ?: 0.0) + engagement }
-            track.artistId?.let { artistAffinity[it] = (artistAffinity[it] ?: 0.0) + engagement }
+        signalByTrack.values.forEach { signal ->
+            val track = candidateById[signal.trackId] ?: return@forEach
+            val engagement = (
+                signal.completedPlays * 1.0 +
+                    signal.plays * 0.35 -
+                    signal.skips * 0.8
+                ).coerceAtLeast(0.0)
+            track.genres.forEach { genreAffinity[it] = (genreAffinity[it] ?: 0.0) + engagement }
+            track.tags.forEach { tagAffinity[it] = (tagAffinity[it] ?: 0.0) + engagement }
+            track.artistId?.let {
+                artistAffinity[it] = (artistAffinity[it] ?: 0.0) + engagement
+            }
         }
 
-        val maxAffinity = (affinityGenres.values + affinityTags.values + artistAffinity.values)
-            .maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+        val maxAffinity = (
+            genreAffinity.values + tagAffinity.values + artistAffinity.values
+            ).maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+
         val random = Random(seed)
-        val ranked = candidates.distinctBy { it.id }.map { track ->
+        val ranked = candidateById.values.map { track ->
             val signal = signalByTrack[track.id]
             val completionRate = signal?.let {
                 it.completedPlays.toDouble() / it.plays.coerceAtLeast(1)
@@ -53,29 +70,33 @@ class MixEngine {
             val skipRate = signal?.let {
                 it.skips.toDouble() / (it.plays + it.skips).coerceAtLeast(1)
             } ?: 0.0
-            val recencyHours = signal?.lastPlayedAt?.let {
-                ((nowMs - it).coerceAtLeast(0L) / 3_600_000.0)
+            val hoursSincePlay = signal?.lastPlayedAt?.let {
+                (nowMs - it).coerceAtLeast(0L) / 3_600_000.0
             }
-            val recencyPenalty = recencyHours?.let { 1.0 / (1.0 + ln(1.0 + it)) } ?: 0.0
-            val genreScore = track.genres.sumOf { affinityGenres[it] ?: 0.0 } / maxAffinity
-            val tagScore = track.tags.sumOf { affinityTags[it] ?: 0.0 } / maxAffinity
-            val artistScore = track.artistId?.let { (artistAffinity[it] ?: 0.0) / maxAffinity } ?: 0.0
+            val recencyPenalty = hoursSincePlay?.let {
+                1.0 / (1.0 + ln(1.0 + it))
+            } ?: 0.0
+            val genreScore = track.genres.sumOf { genreAffinity[it] ?: 0.0 } / maxAffinity
+            val tagScore = track.tags.sumOf { tagAffinity[it] ?: 0.0 } / maxAffinity
+            val artistScore = track.artistId?.let {
+                (artistAffinity[it] ?: 0.0) / maxAffinity
+            } ?: 0.0
             val favoriteBonus = if (track.id in favoriteIds) 0.28 else 0.0
             val historyPenalty = if (signal != null) 0.22 + recencyPenalty * 0.55 else 0.0
             val skipPenalty = skipRate * 0.65
             val exploration = random.nextDouble(0.0, 0.16)
 
-            val score = (genreScore * 0.30) +
-                (tagScore * 0.18) +
-                (artistScore * 0.22) +
-                (completionRate * 0.20) +
+            val score = genreScore * 0.30 +
+                tagScore * 0.18 +
+                artistScore * 0.22 +
+                completionRate * 0.20 +
                 favoriteBonus +
                 exploration -
                 historyPenalty -
                 skipPenalty
 
             track to score
-        }.sortedByDescending { it.second }
+        }
 
         val result = mutableListOf<Track>()
         val selectedArtistCounts = mutableMapOf<String, Int>()
@@ -88,7 +109,9 @@ class MixEngine {
             } ?: break
             remaining.remove(next)
             result += next.first
-            next.first.artistId?.let { selectedArtistCounts[it] = (selectedArtistCounts[it] ?: 0) + 1 }
+            next.first.artistId?.let {
+                selectedArtistCounts[it] = (selectedArtistCounts[it] ?: 0) + 1
+            }
         }
         return result
     }
