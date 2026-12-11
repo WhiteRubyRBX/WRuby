@@ -83,7 +83,7 @@ class LrclibLyricsProvider : LyricsProvider {
     }
 
     suspend fun findLyrics(track: Track): Lyrics? =
-        findLyrics(track.title, track.artist, track.durationMs)
+        findLyrics(track.title, track.artist, track.durationMs)?.copy(trackId = track.id)
 
     private fun encode(value: String): String =
         URLEncoder.encode(value, Charsets.UTF_8.name())
