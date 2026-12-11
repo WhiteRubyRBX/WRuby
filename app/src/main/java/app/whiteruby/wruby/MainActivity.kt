@@ -260,7 +260,8 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                     WRubyPage.HOME -> HomeScreen(
                         recent = recent,
                         onDiscover = { page = WRubyPage.DISCOVER },
-                        onLibrary = { page = WRubyPage.LIBRARY }
+                        onLibrary = { page = WRubyPage.LIBRARY },
+                        onPlay = ::startPlayback
                     )
                     WRubyPage.DISCOVER -> DiscoverScreen()
                     WRubyPage.SEARCH -> SearchScreen(
@@ -330,6 +331,7 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                         onCreatePlaylist = { showCreatePlaylist = true },
                         onSelectPlaylist = { selectedPlaylist = it },
                         onBack = { selectedPlaylist = null },
+                        onPlay = ::startPlayback,
                         onRemoveTrack = { track ->
                             val playlist = selectedPlaylist ?: return@LibraryScreen
                             scope.launch {
@@ -442,7 +444,8 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
 private fun HomeScreen(
     recent: List<Track>,
     onDiscover: () -> Unit,
-    onLibrary: () -> Unit
+    onLibrary: () -> Unit,
+    onPlay: (Track) -> Unit
 ) {
     Text("WRuby", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
     Text("Sua música, do seu jeito.", color = Color(0xFFADB8C8))
@@ -459,7 +462,7 @@ private fun HomeScreen(
         EmptyState("Seu histórico aparecerá aqui depois da primeira reprodução.")
     } else {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(recent, key = { it.id }) { TrackRow(it) }
+            items(recent, key = { it.id }) { TrackRow(it, onPlay) }
         }
     }
 }
@@ -527,7 +530,7 @@ private fun SearchScreen(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(results, key = { it.id }) { track ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) { TrackRow(track) }
+                    Column(modifier = Modifier.weight(1f)) { TrackRow(track, onPlay) }
                     Column(horizontalAlignment = Alignment.End) {
                         if (track.source == app.whiteruby.wruby.data.CatalogSource.JAMENDO) {
                             TextButton(
@@ -565,6 +568,7 @@ private fun LibraryScreen(
     onCreatePlaylist: () -> Unit,
     onSelectPlaylist: (UserPlaylist) -> Unit,
     onBack: () -> Unit,
+    onPlay: (Track) -> Unit,
     onRemoveTrack: (Track) -> Unit,
     onDeletePlaylist: (UserPlaylist) -> Unit
 ) {
@@ -618,7 +622,7 @@ private fun LibraryScreen(
     if (favorites.isEmpty()) {
         EmptyState("Suas músicas favoritas aparecerão aqui.")
     } else {
-        favorites.take(5).forEach { TrackRow(it) }
+        favorites.take(5).forEach { TrackRow(it, onPlay) }
     }
 }
 
@@ -683,14 +687,22 @@ private fun ScreenTitle(title: String, subtitle: String) {
 }
 
 @Composable
-private fun TrackRow(track: Track) {
+private fun TrackRow(track: Track, onPlay: ((Track) -> Unit)? = null) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0x553B4A5C))
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(track.title, color = Color.White, fontWeight = FontWeight.Medium)
-            Text(track.artist, color = Color(0xFFADB8C8), fontSize = 12.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(track.title, color = Color.White, fontWeight = FontWeight.Medium)
+                Text(track.artist, color = Color(0xFFADB8C8), fontSize = 12.sp)
+            }
+            if (onPlay != null && track.source == app.whiteruby.wruby.data.CatalogSource.JAMENDO) {
+                TextButton(onClick = { onPlay(track) }) { Text("Tocar") }
+            }
         }
     }
 }
