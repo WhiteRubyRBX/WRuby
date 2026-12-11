@@ -2,45 +2,61 @@
 
 An online-only music player for Android.
 
-## Product rules
+## Non-negotiable product rules
 
-- No local music library, local-file scanner, or local audio playback.
+- No local music library, local-file scanner, file picker for audio, or local audio playback.
+- No audio files are downloaded or stored by WRuby.
 - No advertising SDKs or ad-supported playback layer.
-- Online catalog and stream providers are separate from the playback engine.
-- User-owned data (history, favorites, playlists, mix feedback) is stored as app data, not as audio files.
+- Online catalog providers are separate from the playback engine.
+- History, favorites, playlists and recommendation signals are app data, not audio files.
 
-## Initial technology
+## Technology
 
 - Kotlin
 - Jetpack Compose
 - AndroidX Media3 / ExoPlayer 1.11.1
 - MediaSessionService for background playback
-- Planned persistence: Room
-- Planned catalog adapters: YouTube Music and Spotify
+- SQLiteOpenHelper for lightweight metadata and listening-history persistence
+- Provider interfaces separating catalog, stream resolution, lyrics and playlist import
 
-## Provider boundaries
+## Implemented foundation
+
+- Android application skeleton and first dark LiquidGlass-inspired home screen.
+- Media3 ExoPlayer hosted by a MediaSessionService.
+- Online catalog models and transient stream descriptors.
+- SQLite tables for track metadata, listening history, favorites, playlists and playlist items.
+- A first explainable MixEngine ranking candidates using completion, skips, favorites, recency, tags, genres and artist diversity.
+- Provider contracts and a playlist matching/import resolver.
+- Manual-only GitHub Actions workflow for debug APK builds.
+
+The current screen and service are a foundation, not a finished player. No external provider is connected yet, and playback controls are not wired to the UI.
+
+## Provider boundaries and requirements
 
 ### YouTube Music
-Planned provider for catalog search, metadata, playlists, recommendations and eligible stream resolution. Unofficial endpoints or extraction methods can change without notice and must remain isolated behind a provider interface.
+The planned adapter covers catalog search, metadata, playlists and stream resolution where permitted. YouTube Music does not provide a general public Android playback API for third-party players. Any InnerTube/unofficial integration is fragile, can change without notice, and must be isolated behind its provider interface. Do not treat a catalog result as a playable stream until a valid stream resolver exists.
 
 ### Spotify
-Planned integration for OAuth-based account connection, metadata, playlist reading/import and external links. Spotify playlist import resolves tracks against a playback provider; it does not grant WRuby the right or technical ability to play Spotify's protected audio streams.
+The planned official Web API integration covers OAuth/PKCE account connection, metadata and playlist reading/import where the app is eligible. Importing a Spotify playlist means matching its track metadata to the online playback catalog. It does not unlock Spotify's protected audio streams or allow WRuby to act as a Spotify client.
+
+A Spotify Developer app and its Client ID/redirect configuration will be required before account connection can be tested.
 
 ### Lyrics
-Lyrics are an optional metadata capability. A provider must be selected based on its API terms, attribution requirements and availability. Spotify Web API does not provide a general-purpose lyrics endpoint.
+Spotify Web API does not expose a general-purpose lyrics endpoint. Lyrics therefore need a separate provider with compatible terms, attribution and availability. Spotify metadata can be used to identify the track for a lyrics lookup, but the lyrics must come from a source that actually licenses/provides them.
 
 ## Recommendation engine
 
-Planned signals:
+The initial MixEngine uses:
 - play count and completion ratio
 - skips and early exits
-- favorites and playlist additions
+- favorites
 - recency and repetition penalty
-- artist, genre and mood similarity when metadata exists
-- explicit user feedback
+- artist, genre and tag affinity when catalog metadata exists
+- a small exploration factor
+- artist diversity while assembling the final queue
 
-Mix generation will be deterministic and explainable, with diversity constraints to avoid repeating the same artists too often.
+The current engine is a first ranking implementation. It still needs tests, richer user-profile aggregation and feedback tuning against real listening sessions.
 
 ## Build
 
-The repository uses a GitHub Actions workflow triggered manually with workflow_dispatch. The workflow installs Gradle and runs assembleDebug.
+The repository uses a manual-only GitHub Actions workflow (workflow_dispatch). It installs Gradle 9.6.0 and runs assembleDebug. No build has been run against the current initial scaffold yet.
