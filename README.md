@@ -59,11 +59,11 @@ YouTube Data API search results provide metadata, not audio streams. WRuby opens
 
 ### Spotify
 
-Use the official Web API for eligible account authorization, metadata and playlist reading. Importing a Spotify playlist means matching its metadata against a separate playback catalog. It does not provide access to Spotify's protected audio stream. A Spotify Developer Client ID and registered redirect URI will be required to implement and test OAuth. The current playlist reader uses `GET /v1/playlists/{id}/items`, not the retired `/tracks` route. A Jamendo Client ID is also required for the playable Creative Commons catalog; create one at https://developer.jamendo.com.
+Use the official Web API for eligible account authorization, metadata and playlist reading. Importing a Spotify playlist means matching its metadata against a separate playback catalog. It does not provide access to Spotify's protected audio stream. A Spotify Developer Client ID and registered redirect URI will be required to implement and test OAuth. The current playlist reader uses `GET /v1/playlists/{id}/items`, not the retired `/tracks` route.
 
 ### Jamendo playback
 
-The official Jamendo read API provides track metadata and an `audio` stream URL. WRuby requests the stream only when the user presses Play, passes it to Media3, and does not persist the URL. Tracks carry their source page and Creative Commons license URL for attribution. Developers must comply with each track's specific license and Jamendo's API terms.
+The official Jamendo read API provides track metadata and an `audio` stream URL. A Jamendo developer Client ID is required; create one at https://developer.jamendo.com and enter it in Profile. WRuby requests the stream only when the user presses Play, passes it to Media3, and does not persist the URL. Tracks carry their source page and Creative Commons license URL for attribution. Developers must comply with each track's specific license and Jamendo's API terms.
 
 ### Lyrics
 
