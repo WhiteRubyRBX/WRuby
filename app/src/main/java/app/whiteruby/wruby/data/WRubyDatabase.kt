@@ -25,7 +25,9 @@ class WRubyDatabase(context: Context) : SQLiteOpenHelper(
                 artwork_url TEXT,
                 duration_ms INTEGER,
                 source TEXT NOT NULL,
-                artist_id TEXT
+                artist_id TEXT,
+                license_url TEXT,
+                source_url TEXT
             )"""
         )
         db.execSQL(
@@ -70,6 +72,10 @@ class WRubyDatabase(context: Context) : SQLiteOpenHelper(
         if (oldVersion < 2) {
             db.execSQL("CREATE INDEX IF NOT EXISTS playlist_tracks_order_idx ON playlist_tracks(playlist_id, position)")
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE tracks ADD COLUMN license_url TEXT")
+            db.execSQL("ALTER TABLE tracks ADD COLUMN source_url TEXT")
+        }
     }
 
     fun saveTrack(track: Track) {
@@ -83,6 +89,8 @@ class WRubyDatabase(context: Context) : SQLiteOpenHelper(
             track.durationMs?.let { put("duration_ms", it) } ?: putNull("duration_ms")
             put("source", track.source.name)
             put("artist_id", track.artistId)
+            put("license_url", track.licenseUrl)
+            put("source_url", track.sourceUrl)
         }
         writableDatabase.insertWithOnConflict("tracks", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -269,14 +277,16 @@ class WRubyDatabase(context: Context) : SQLiteOpenHelper(
         durationMs = if (isNull(getColumnIndexOrThrow("duration_ms"))) null
             else getLong(getColumnIndexOrThrow("duration_ms")),
         source = CatalogSource.fromStorage(getString(getColumnIndexOrThrow("source"))),
-        artistId = getString(getColumnIndexOrThrow("artist_id"))
+        artistId = getString(getColumnIndexOrThrow("artist_id")),
+        licenseUrl = getString(getColumnIndexOrThrow("license_url")),
+        sourceUrl = getString(getColumnIndexOrThrow("source_url"))
     )
 
     companion object {
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
         private val TRACK_COLUMNS = arrayOf(
             "id", "title", "artist", "album", "artwork_url",
-            "duration_ms", "source", "artist_id"
+            "duration_ms", "source", "artist_id", "license_url", "source_url"
         )
     }
 }
