@@ -585,6 +585,9 @@ private fun LibraryScreen(
                 items(playlistTracks, key = { it.id }) { track ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) { TrackRow(track) }
+                        if (track.source == app.whiteruby.wruby.data.CatalogSource.JAMENDO) {
+                            TextButton(onClick = { onPlay(track) }) { Text("Tocar") }
+                        }
                         TextButton(onClick = { onRemoveTrack(track) }) { Text("Remover") }
                     }
                 }
