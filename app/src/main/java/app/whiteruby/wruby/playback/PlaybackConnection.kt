@@ -12,29 +12,37 @@ import app.whiteruby.wruby.data.Track
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
- * Owns the app-side connection to the MediaSessionService.
+ * App-side connection to the MediaSessionService.
  * A catalog item is never sent to the player until a resolver supplies an HTTPS stream URL.
  */
 class PlaybackConnection(context: Context) {
     private val appContext = context.applicationContext
-    private val token = SessionToken(
-        appContext,
-        ComponentName(appContext, WRubyPlaybackService::class.java)
-    )
+    private val controllerFuture: ListenableFuture<MediaController> =
+        MediaController.Builder(
+            appContext,
+            SessionToken(appContext, ComponentName(appContext, WRubyPlaybackService::class.java))
+        ).buildAsync()
 
-    val controllerFuture: ListenableFuture<MediaController> =
-        MediaController.Builder(appContext, token).buildAsync()
-
-    fun play(track: Track, stream: StreamDescriptor) {
-        require(stream.trackId == track.id) { "Stream does not belong to this track." }
-        val uri = Uri.parse(stream.url)
-        require(uri.scheme.equals("https", ignoreCase = true)) {
-            "WRuby accepts HTTPS streams only."
+    fun play(
+        track: Track,
+        stream: StreamDescriptor,
+        onError: (Throwable) -> Unit = {}
+    ) {
+        if (stream.trackId != track.id) {
+            onError(IllegalArgumentException("Stream does not belong to this track."))
+            return
         }
+
+        val uri = Uri.parse(stream.url)
+        if (!uri.scheme.equals("https", ignoreCase = true) || uri.host.isNullOrBlank()) {
+            onError(IllegalArgumentException("WRuby accepts valid HTTPS streams only."))
+            return
+        }
+
         val item = MediaItem.Builder()
             .setMediaId(track.id)
             .setUri(uri)
-            .setMimeType(stream.mimeType)
+            .apply { stream.mimeType?.let(::setMimeType) }
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(track.title)
@@ -44,11 +52,19 @@ class PlaybackConnection(context: Context) {
                     .build()
             )
             .build()
-        controllerFuture.get().apply {
-            setMediaItem(item)
-            prepare()
-            play()
-        }
+
+        controllerFuture.addListener(
+            {
+                runCatching {
+                    controllerFuture.get().apply {
+                        setMediaItem(item)
+                        prepare()
+                        play()
+                    }
+                }.onFailure(onError)
+            },
+            appContext.mainExecutor
+        )
     }
 
     fun release() {
