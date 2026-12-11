@@ -36,7 +36,8 @@ class YouTubeDataApiCatalog(
                     "part" to "snippet",
                     "type" to "video",
                     "q" to query,
-                    "maxResults" to safeLimit.toString()
+                    "maxResults" to safeLimit.toString(),
+                    "videoCategoryId" to "10"
                 )
             )
             val items = json.optJSONArray("items") ?: return@withContext emptyList()
