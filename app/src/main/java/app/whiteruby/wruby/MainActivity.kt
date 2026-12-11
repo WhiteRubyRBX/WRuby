@@ -1,6 +1,7 @@
 package app.whiteruby.wruby
 
 import android.os.Bundle
+import android.content.SharedPreferences
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -25,7 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -54,6 +55,7 @@ import app.whiteruby.wruby.data.Track
 import app.whiteruby.wruby.data.UserPlaylist
 import app.whiteruby.wruby.data.WRubyDatabase
 import app.whiteruby.wruby.playback.PlaybackConnection
+import app.whiteruby.wruby.providers.YouTubeDataApiCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,7 +78,7 @@ class MainActivity : ComponentActivity() {
         database = WRubyDatabase(applicationContext)
         setContent {
             WRubyTheme {
-                WRubyApp(database = database)
+                WRubyApp(database = database, preferences = getSharedPreferences("wruby-settings", MODE_PRIVATE))
             }
         }
     }
@@ -112,7 +114,7 @@ private fun WRubyTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun WRubyApp(database: WRubyDatabase) {
+private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
     var page by remember { mutableStateOf(WRubyPage.HOME) }
     var playlists by remember { mutableStateOf(emptyList<UserPlaylist>()) }
     var favorites by remember { mutableStateOf(emptyList<Track>()) }
@@ -122,6 +124,11 @@ private fun WRubyApp(database: WRubyDatabase) {
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf(preferences.getString("youtube_api_key", "").orEmpty()) }
+    var apiKeySaved by remember { mutableStateOf(apiKey.isNotBlank()) }
+    var searchResults by remember { mutableStateOf(emptyList<Track>()) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var searching by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     suspend fun refreshLibrary() {
@@ -185,7 +192,38 @@ private fun WRubyApp(database: WRubyDatabase) {
                     WRubyPage.DISCOVER -> DiscoverScreen()
                     WRubyPage.SEARCH -> SearchScreen(
                         query = searchQuery,
-                        onQueryChange = { searchQuery = it }
+                        results = searchResults,
+                        error = searchError,
+                        loading = searching,
+                        onQueryChange = { searchQuery = it },
+                        onSearch = {
+                            if (apiKey.isBlank()) {
+                                searchError = "Configure a chave da YouTube Data API no Perfil."
+                            } else {
+                                scope.launch {
+                                    searching = true
+                                    searchError = null
+                                    runCatching {
+                                        YouTubeDataApiCatalog(apiKey).searchTracks(searchQuery, 25)
+                                    }.onSuccess { tracks ->
+                                        searchResults = tracks
+                                        withContext(Dispatchers.IO) { tracks.forEach(database::saveTrack) }
+                                        if (tracks.isEmpty()) searchError = "Nenhum resultado encontrado."
+                                    }.onFailure { error ->
+                                        searchError = error.message ?: "Falha ao consultar o catálogo."
+                                    }
+                                    searching = false
+                                }
+                            }
+                        },
+                        onFavorite = { track ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    database.setFavorite(track.id, !database.isFavorite(track.id))
+                                }
+                                refreshLibrary()
+                            }
+                        }
                     )
                     WRubyPage.LIBRARY -> LibraryScreen(
                         playlists = playlists,
@@ -217,7 +255,16 @@ private fun WRubyApp(database: WRubyDatabase) {
                             }
                         }
                     )
-                    WRubyPage.PROFILE -> ProfileScreen()
+                    WRubyPage.PROFILE -> ProfileScreen(
+                        apiKey = apiKey,
+                        saved = apiKeySaved,
+                        onApiKeyChange = { apiKey = it; apiKeySaved = false },
+                        onSaveApiKey = {
+                            preferences.edit().putString("youtube_api_key", apiKey.trim()).apply()
+                            apiKey = apiKey.trim()
+                            apiKeySaved = apiKey.isNotBlank()
+                        }
+                    )
                 }
             }
         }
@@ -302,23 +349,41 @@ private fun DiscoverScreen() {
 }
 
 @Composable
-private fun SearchScreen(query: String, onQueryChange: (String) -> Unit) {
-    ScreenTitle("Buscar", "Encontre músicas e artistas nos catálogos conectados.")
+private fun SearchScreen(
+    query: String,
+    results: List<Track>,
+    error: String?,
+    loading: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    onFavorite: (Track) -> Unit
+) {
+    ScreenTitle("Buscar", "Pesquisa real pelo catálogo oficial do YouTube.")
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        label = { Text("Música, artista ou álbum") },
+        label = { Text("Música, artista ou vídeo") },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) }
     )
-    EmptyState(
-        if (query.isBlank()) {
-            "Digite para preparar uma busca. Nenhum resultado fictício será exibido."
-        } else {
-            "A busca ainda não está ativa: falta configurar e validar um provedor de catálogo."
+    Button(onClick = onSearch, enabled = query.isNotBlank() && !loading) {
+        Text(if (loading) "Buscando..." else "Buscar")
+    }
+    if (loading) CircularProgressIndicator()
+    error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp) }
+    if (results.isEmpty() && !loading && error == null) {
+        EmptyState("Configure sua chave da YouTube Data API em Perfil para pesquisar.")
+    } else {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(results, key = { it.id }) { track ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) { TrackRow(track) }
+                    TextButton(onClick = { onFavorite(track) }) { Text("Favoritar") }
+                }
+            }
         }
-    )
+    }
 }
 
 @Composable
@@ -389,11 +454,30 @@ private fun LibraryScreen(
 }
 
 @Composable
-private fun ProfileScreen() {
+private fun ProfileScreen(
+    apiKey: String,
+    saved: Boolean,
+    onApiKeyChange: (String) -> Unit,
+    onSaveApiKey: () -> Unit
+) {
     ScreenTitle("Perfil", "Configurações do WRuby")
     InfoPanel(
-        title = "Conta e provedores",
-        description = "Spotify OAuth/PKCE e credenciais de catálogo ainda não foram configurados. Nenhuma senha ou chave secreta deve ser colocada no código-fonte."
+        title = "YouTube Data API",
+        description = "A chave habilita pesquisa e metadados oficiais. Ela não libera áudio. Restrinja a chave no Google Cloud ao app Android e à YouTube Data API v3."
+    )
+    OutlinedTextField(
+        value = apiKey,
+        onValueChange = onApiKeyChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text("Chave da API") }
+    )
+    Button(onClick = onSaveApiKey, enabled = apiKey.isNotBlank()) {
+        Text(if (saved) "Chave salva" else "Salvar chave")
+    }
+    InfoPanel(
+        title = "Spotify",
+        description = "O leitor de playlists está preparado para receber um token OAuth. O fluxo Authorization Code com PKCE ainda precisa ser integrado."
     )
     InfoPanel(
         title = "Privacidade",
