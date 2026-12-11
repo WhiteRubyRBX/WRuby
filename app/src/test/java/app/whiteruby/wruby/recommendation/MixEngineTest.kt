@@ -43,4 +43,13 @@ class MixEngineTest {
         val result = engine.buildMix(candidates, emptyList(), setOf("b"), seed = 10)
         assertEquals("b", result.first().id)
     }
+    @Test
+    fun sameSeedProducesSameOrder() {
+        val candidates = (1..8).map { track(it.toString()) }
+        val engine = MixEngine()
+        val first = engine.buildMix(candidates, emptyList(), emptySet(), limit = 8, seed = 91)
+        val second = engine.buildMix(candidates, emptyList(), emptySet(), limit = 8, seed = 91)
+        assertEquals(first.map { it.id }, second.map { it.id })
+    }
+
 }
