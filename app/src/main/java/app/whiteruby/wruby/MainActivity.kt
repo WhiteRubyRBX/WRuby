@@ -159,14 +159,16 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                     stream = stream,
                     onError = { error ->
                         playbackError = error.message ?: "Falha ao iniciar a reprodução."
+                        nowPlaying = null
                         isPlaying = false
                     },
                     onReady = {
                         scope.launch {
-                            withContext(Dispatchers.IO) {
+                            val updatedRecent = withContext(Dispatchers.IO) {
                                 database.recordPlay(track.id, 0L, completed = false, skipped = false)
-                                recent = database.recentTracks(20)
+                                database.recentTracks(20)
                             }
+                            recent = updatedRecent
                         }
                     },
                     onIsPlayingChanged = { playing -> isPlaying = playing }
@@ -445,8 +447,8 @@ private fun HomeScreen(
     Text("WRuby", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
     Text("Sua música, do seu jeito.", color = Color(0xFFADB8C8))
     InfoPanel(
-        title = "Um player online em construção",
-        description = "O catálogo e a resolução de áudio ainda precisam de provedores reais. O WRuby não inventa faixas nem reproduz arquivos locais."
+        title = "Streaming online",
+        description = "A reprodução está conectada ao Media3 usando streams fornecidos pelo catálogo Jamendo. O YouTube continua disponível para pesquisa de metadados e abertura no app/site oficial."
     )
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Button(onClick = onDiscover) { Text("Descobrir") }
@@ -466,8 +468,8 @@ private fun HomeScreen(
 private fun DiscoverScreen() {
     ScreenTitle("Descobrir", "Explore artistas, álbuns, playlists e mixes.")
     InfoPanel(
-        title = "Catálogo ainda não conectado",
-        description = "A busca oficial do YouTube fornece metadados, não um fluxo de áudio. O WRuby só habilitará reprodução quando existir um resolvedor online compatível."
+        title = "Jamendo",
+        description = "Catálogo oficial com faixas Creative Commons e URLs de streaming fornecidas pela própria API. Pesquise na aba Buscar, escolha Jamendo e toque uma faixa. Atribuição e licença ficam disponíveis em cada resultado."
     )
     InfoPanel(
         title = "Spotify",
