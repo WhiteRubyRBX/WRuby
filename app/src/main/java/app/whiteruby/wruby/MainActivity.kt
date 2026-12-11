@@ -530,7 +530,7 @@ private fun SearchScreen(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(results, key = { it.id }) { track ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) { TrackRow(track, onPlay) }
+                    Column(modifier = Modifier.weight(1f)) { TrackRow(track) }
                     Column(horizontalAlignment = Alignment.End) {
                         if (track.source == app.whiteruby.wruby.data.CatalogSource.JAMENDO) {
                             TextButton(
