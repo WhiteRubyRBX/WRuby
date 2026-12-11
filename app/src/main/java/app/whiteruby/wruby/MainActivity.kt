@@ -110,9 +110,12 @@ private fun SourceChip(label: String) {
 }
 
 @Composable
-private fun GlassPanel(content: @Composable () -> Unit) {
+private fun GlassPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
     Box(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
             .background(Color(0x553B4A5C)).padding(18.dp)
     ) { content() }
 }
@@ -123,8 +126,8 @@ private fun LibraryTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier
 ) {
-    GlassPanel {
-        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    GlassPanel(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(icon, contentDescription = null, tint = Color(0xFFB5EAD7))
             Text(label, color = Color.White, fontWeight = FontWeight.Medium)
         }
