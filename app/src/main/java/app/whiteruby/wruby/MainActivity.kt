@@ -4,39 +4,99 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.whiteruby.wruby.data.Track
+import app.whiteruby.wruby.data.UserPlaylist
+import app.whiteruby.wruby.data.WRubyDatabase
+import app.whiteruby.wruby.playback.PlaybackConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+private enum class WRubyPage(val label: String, val icon: ImageVector) {
+    HOME("Início", Icons.Rounded.Home),
+    DISCOVER("Descobrir", Icons.Rounded.Explore),
+    SEARCH("Buscar", Icons.Rounded.Search),
+    LIBRARY("Biblioteca", Icons.Rounded.LibraryMusic),
+    PROFILE("Perfil", Icons.Rounded.Person)
+}
 
 class MainActivity : ComponentActivity() {
+    private lateinit var database: WRubyDatabase
+    private var playbackConnection: PlaybackConnection? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { WRubyTheme { WRubyHome() } }
+        database = WRubyDatabase(applicationContext)
+        setContent {
+            WRubyTheme {
+                WRubyApp(database = database)
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        playbackConnection = PlaybackConnection(this)
+    }
+
+    override fun onStop() {
+        playbackConnection?.release()
+        playbackConnection = null
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        database.close()
+        super.onDestroy()
     }
 }
 
@@ -54,82 +114,335 @@ private fun WRubyTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun WRubyHome() {
-    val background = Brush.linearGradient(
-        listOf(Color(0xFF10131A), Color(0xFF202A38), Color(0xFF171923))
-    )
-    Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
-        Column(
-            modifier = Modifier.fillMaxSize().background(background).padding(horizontal = 22.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("WRuby", color = Color(0xFFF4F5F8), fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("Sua música, em qualquer lugar.", color = Color(0xFFADB8C8), fontSize = 13.sp)
-                }
-                Icon(Icons.Rounded.Search, contentDescription = "Pesquisar", tint = Color(0xFFE9F1F8))
+private fun WRubyApp(database: WRubyDatabase) {
+    var page by remember { mutableStateOf(WRubyPage.HOME) }
+    var playlists by remember { mutableStateOf(emptyList<UserPlaylist>()) }
+    var favorites by remember { mutableStateOf(emptyList<Track>()) }
+    var recent by remember { mutableStateOf(emptyList<Track>()) }
+    var selectedPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
+    var playlistTracks by remember { mutableStateOf(emptyList<Track>()) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var playlistName by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    suspend fun refreshLibrary() {
+        val result = withContext(Dispatchers.IO) {
+            Triple(database.playlists(), database.favoriteTracks(), database.recentTracks(20))
+        }
+        playlists = result.first
+        favorites = result.second
+        recent = result.third
+    }
+
+    LaunchedEffect(page, selectedPlaylist?.id) {
+        refreshLibrary()
+        selectedPlaylist?.let { playlist ->
+            playlistTracks = withContext(Dispatchers.IO) {
+                database.playlistTracks(playlist.id)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SourceChip("YouTube Music")
-                SourceChip("Spotify")
-            }
-            GlassPanel {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color(0xFFB5EAD7))
-                    Column(modifier = Modifier.padding(start = 12.dp)) {
-                        Text("Seu próximo som começa aqui", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Conecte uma fonte para descobrir músicas.", color = Color(0xFFADB8C8), fontSize = 12.sp)
+        }
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF10131A)) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                NavigationBar(containerColor = Color(0xFF171D27)) {
+                    WRubyPage.entries.forEach { destination ->
+                        NavigationBarItem(
+                            selected = page == destination,
+                            onClick = {
+                                page = destination
+                                selectedPlaylist = null
+                            },
+                            icon = {
+                                Icon(destination.icon, contentDescription = destination.label)
+                            },
+                            label = { Text(destination.label) }
+                        )
                     }
                 }
             }
-            Text("Sua biblioteca", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LibraryTile("Favoritos", Icons.Rounded.FavoriteBorder, Modifier.weight(1f))
-                LibraryTile("Playlists", Icons.Rounded.MusicNote, Modifier.weight(1f))
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF10131A), Color(0xFF202A38), Color(0xFF171923))
+                        )
+                    )
+                    .padding(padding)
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                when (page) {
+                    WRubyPage.HOME -> HomeScreen(
+                        recent = recent,
+                        onDiscover = { page = WRubyPage.DISCOVER },
+                        onLibrary = { page = WRubyPage.LIBRARY }
+                    )
+                    WRubyPage.DISCOVER -> DiscoverScreen()
+                    WRubyPage.SEARCH -> SearchScreen(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it }
+                    )
+                    WRubyPage.LIBRARY -> LibraryScreen(
+                        playlists = playlists,
+                        favorites = favorites,
+                        selectedPlaylist = selectedPlaylist,
+                        playlistTracks = playlistTracks,
+                        onCreatePlaylist = { showCreatePlaylist = true },
+                        onSelectPlaylist = { selectedPlaylist = it },
+                        onBack = { selectedPlaylist = null },
+                        onRemoveTrack = { track ->
+                            val playlist = selectedPlaylist ?: return@LibraryScreen
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    database.removeTrackFromPlaylist(playlist.id, track.id)
+                                }
+                                playlistTracks = withContext(Dispatchers.IO) {
+                                    database.playlistTracks(playlist.id)
+                                }
+                                refreshLibrary()
+                            }
+                        },
+                        onDeletePlaylist = { playlist ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    database.deletePlaylist(playlist.id)
+                                }
+                                selectedPlaylist = null
+                                refreshLibrary()
+                            }
+                        }
+                    )
+                    WRubyPage.PROFILE -> ProfileScreen()
+                }
             }
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                "WRuby é online. Nenhum arquivo de música local será indexado ou reproduzido.",
-                color = Color(0xFF8995A6), fontSize = 11.sp
-            )
+        }
+    }
+
+    if (showCreatePlaylist) {
+        AlertDialog(
+            onDismissRequest = { showCreatePlaylist = false },
+            title = { Text("Nova playlist") },
+            text = {
+                OutlinedTextField(
+                    value = playlistName,
+                    onValueChange = { playlistName = it },
+                    label = { Text("Nome da playlist") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = playlistName.isNotBlank(),
+                    onClick = {
+                        val name = playlistName.trim()
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                database.createPlaylist(UUID.randomUUID().toString(), name)
+                            }
+                            playlistName = ""
+                            showCreatePlaylist = false
+                            refreshLibrary()
+                        }
+                    }
+                ) { Text("Criar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePlaylist = false }) { Text("Cancelar") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    recent: List<Track>,
+    onDiscover: () -> Unit,
+    onLibrary: () -> Unit
+) {
+    Text("WRuby", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+    Text("Sua música, do seu jeito.", color = Color(0xFFADB8C8))
+    InfoPanel(
+        title = "Um player online em construção",
+        description = "O catálogo e a resolução de áudio ainda precisam de provedores reais. O WRuby não inventa faixas nem reproduz arquivos locais."
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(onClick = onDiscover) { Text("Descobrir") }
+        Button(onClick = onLibrary) { Text("Sua biblioteca") }
+    }
+    Text("Tocadas recentemente", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    if (recent.isEmpty()) {
+        EmptyState("Seu histórico aparecerá aqui depois da primeira reprodução.")
+    } else {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(recent, key = { it.id }) { TrackRow(it) }
         }
     }
 }
 
 @Composable
-private fun SourceChip(label: String) {
-    Box(
-        modifier = Modifier.clip(RoundedCornerShape(50))
-            .background(Color(0x332E4053)).padding(horizontal = 14.dp, vertical = 9.dp)
-    ) { Text(label, color = Color(0xFFDCEAF5), fontSize = 12.sp) }
+private fun DiscoverScreen() {
+    ScreenTitle("Descobrir", "Explore artistas, álbuns, playlists e mixes.")
+    InfoPanel(
+        title = "Catálogo ainda não conectado",
+        description = "A busca oficial do YouTube fornece metadados, não um fluxo de áudio. O WRuby só habilitará reprodução quando existir um resolvedor online compatível."
+    )
+    InfoPanel(
+        title = "Spotify",
+        description = "A integração oficial será usada para autenticação, metadados e importação de playlists. O áudio protegido do Spotify não será reproduzido pelo WRuby."
+    )
+    InfoPanel(
+        title = "Mixes",
+        description = "O mecanismo local de recomendações já existe como base. Ele será alimentado pelo histórico e pelos metadados reais quando o catálogo estiver conectado."
+    )
 }
 
 @Composable
-private fun GlassPanel(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    Box(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(Color(0x553B4A5C)).padding(18.dp)
-    ) { content() }
+private fun SearchScreen(query: String, onQueryChange: (String) -> Unit) {
+    ScreenTitle("Buscar", "Encontre músicas e artistas nos catálogos conectados.")
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text("Música, artista ou álbum") },
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) }
+    )
+    EmptyState(
+        if (query.isBlank()) {
+            "Digite para preparar uma busca. Nenhum resultado fictício será exibido."
+        } else {
+            "A busca ainda não está ativa: falta configurar e validar um provedor de catálogo."
+        }
+    )
 }
 
 @Composable
-private fun LibraryTile(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    modifier: Modifier = Modifier
+private fun LibraryScreen(
+    playlists: List<UserPlaylist>,
+    favorites: List<Track>,
+    selectedPlaylist: UserPlaylist?,
+    playlistTracks: List<Track>,
+    onCreatePlaylist: () -> Unit,
+    onSelectPlaylist: (UserPlaylist) -> Unit,
+    onBack: () -> Unit,
+    onRemoveTrack: (Track) -> Unit,
+    onDeletePlaylist: (UserPlaylist) -> Unit
 ) {
-    GlassPanel(modifier = modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, contentDescription = null, tint = Color(0xFFB5EAD7))
-            Text(label, color = Color.White, fontWeight = FontWeight.Medium)
+    if (selectedPlaylist != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("‹ Biblioteca") }
+            Text(selectedPlaylist.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("${selectedPlaylist.trackCount} faixas", color = Color(0xFFADB8C8))
+        if (playlistTracks.isEmpty()) {
+            EmptyState("Esta playlist ainda não tem faixas. Importe uma playlist ou adicione músicas quando o catálogo estiver ativo.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(playlistTracks, key = { it.id }) { track ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) { TrackRow(track) }
+                        TextButton(onClick = { onRemoveTrack(track) }) { Text("Remover") }
+                    }
+                }
+            }
+        }
+        TextButton(onClick = { onDeletePlaylist(selectedPlaylist) }) { Text("Excluir playlist") }
+        return
+    }
+
+    ScreenTitle("Biblioteca", "Playlists e favoritos ficam salvos neste dispositivo.")
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(onClick = onCreatePlaylist) { Text("Nova playlist") }
+    }
+    Text("Playlists", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+    if (playlists.isEmpty()) {
+        EmptyState("Você ainda não criou playlists.")
+    } else {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(playlists, key = { it.id }) { playlist ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onSelectPlaylist(playlist) },
+                    colors = CardDefaults.cardColors(containerColor = Color(0x553B4A5C))
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(playlist.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("${playlist.trackCount} faixas", color = Color(0xFFADB8C8), fontSize = 12.sp)
+                    }
+                }
+            }
         }
     }
+    Text("Favoritos", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+    if (favorites.isEmpty()) {
+        EmptyState("Suas músicas favoritas aparecerão aqui.")
+    } else {
+        favorites.take(5).forEach { TrackRow(it) }
+    }
+}
+
+@Composable
+private fun ProfileScreen() {
+    ScreenTitle("Perfil", "Configurações do WRuby")
+    InfoPanel(
+        title = "Conta e provedores",
+        description = "Spotify OAuth/PKCE e credenciais de catálogo ainda não foram configurados. Nenhuma senha ou chave secreta deve ser colocada no código-fonte."
+    )
+    InfoPanel(
+        title = "Privacidade",
+        description = "O aplicativo não indexa músicas locais, não armazena áudio e não salva URLs temporárias de streaming."
+    )
+    InfoPanel(
+        title = "Versão",
+        description = "WRuby 0.1.0 · Android · Reprodução via AndroidX Media3"
+    )
+}
+
+@Composable
+private fun ScreenTitle(title: String, subtitle: String) {
+    Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+    Text(subtitle, color = Color(0xFFADB8C8), fontSize = 13.sp)
+}
+
+@Composable
+private fun TrackRow(track: Track) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0x553B4A5C))
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(track.title, color = Color.White, fontWeight = FontWeight.Medium)
+            Text(track.artist, color = Color(0xFFADB8C8), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun InfoPanel(title: String, description: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0x553B4A5C))
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(description, color = Color(0xFFADB8C8), fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(message: String) {
+    Text(message, color = Color(0xFF8995A6), fontSize = 13.sp)
 }
