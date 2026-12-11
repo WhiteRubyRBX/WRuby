@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.core.content.ContextCompat
@@ -17,6 +19,26 @@ import app.whiteruby.wruby.data.Track
  */
 class PlaybackConnection(context: Context) {
     private val appContext = context.applicationContext
+    private var onPlaybackError: ((Throwable) -> Unit)? = null
+    private var onPlaybackReady: (() -> Unit)? = null
+    private var onPlayingChanged: ((Boolean) -> Unit)? = null
+    private val playerListener = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            onPlaybackError?.invoke(error)
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) {
+                onPlaybackReady?.invoke()
+                onPlaybackReady = null
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            onPlayingChanged?.invoke(isPlaying)
+        }
+    }
+
     private val controllerFuture =
         MediaController.Builder(
             appContext,
@@ -26,7 +48,9 @@ class PlaybackConnection(context: Context) {
     fun play(
         track: Track,
         stream: StreamDescriptor,
-        onError: (Throwable) -> Unit = {}
+        onError: (Throwable) -> Unit = {},
+        onReady: () -> Unit = {},
+        onIsPlayingChanged: (Boolean) -> Unit = {}
     ) {
         if (stream.trackId != track.id) {
             onError(IllegalArgumentException("Stream does not belong to this track."))
@@ -66,6 +90,11 @@ class PlaybackConnection(context: Context) {
             {
                 runCatching {
                     controllerFuture.get().apply {
+                        removeListener(playerListener)
+                        addListener(playerListener)
+                        onPlaybackError = onError
+                        onPlaybackReady = onReady
+                        onPlayingChanged = onIsPlayingChanged
                         setMediaItem(item)
                         prepare()
                         play()
@@ -91,6 +120,10 @@ class PlaybackConnection(context: Context) {
     }
 
     fun release() {
+        controllerFuture.addListener(
+            { runCatching { controllerFuture.get().removeListener(playerListener) } },
+            ContextCompat.getMainExecutor(appContext)
+        )
         MediaController.releaseFuture(controllerFuture)
     }
 }
