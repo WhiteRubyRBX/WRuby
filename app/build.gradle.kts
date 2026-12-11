@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace = "app.whiteruby.wruby"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "app.whiteruby.wruby"
