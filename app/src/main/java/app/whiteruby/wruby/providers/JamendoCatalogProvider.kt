@@ -82,6 +82,10 @@ class JamendoCatalogProvider(
             )
             val item = json.optJSONArray("results")?.optJSONObject(0)
                 ?: throw IOException("Jamendo no longer returns this track.")
+            val licenseUrl = item.optString("license_ccurl")
+            if (!licenseUrl.contains("creativecommons.org/licenses/")) {
+                throw IOException("This Jamendo track does not expose an eligible Creative Commons license.")
+            }
             val streamUrl = item.optString("audio")
                 .takeIf { it.isNotBlank() && it != "null" }
                 ?: throw IOException("Jamendo did not provide a playable stream for this track.")
