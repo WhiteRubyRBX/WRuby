@@ -2,7 +2,7 @@ package app.whiteruby.wruby.data
 
 /**
  * Metadata for an online catalog item. A Track never represents a local audio file.
- * Stream URLs are intentionally transient and must not be persisted in the library.
+ * Stream URLs are transient and must never be persisted in the library database.
  */
 data class Track(
     val id: String,
@@ -20,7 +20,12 @@ data class Track(
 enum class CatalogSource {
     YOUTUBE_MUSIC,
     SPOTIFY_METADATA,
-    OTHER
+    OTHER;
+
+    companion object {
+        fun fromStorage(value: String?): CatalogSource =
+            entries.firstOrNull { it.name == value } ?: OTHER
+    }
 }
 
 data class StreamDescriptor(
@@ -45,4 +50,12 @@ data class PlaylistTrack(
     val artist: String,
     val album: String? = null,
     val durationMs: Long? = null
+)
+
+data class UserPlaylist(
+    val id: String,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val trackCount: Int = 0
 )
