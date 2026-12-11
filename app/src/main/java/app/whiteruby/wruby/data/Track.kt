@@ -14,12 +14,15 @@ data class Track(
     val source: CatalogSource,
     val artistId: String? = null,
     val genres: Set<String> = emptySet(),
-    val tags: Set<String> = emptySet()
+    val tags: Set<String> = emptySet(),
+    val licenseUrl: String? = null,
+    val sourceUrl: String? = null
 )
 
 enum class CatalogSource {
     YOUTUBE_MUSIC,
     YOUTUBE_DATA_API,
+    JAMENDO,
     SPOTIFY_METADATA,
     OTHER;
 
