@@ -123,6 +123,7 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
     var selectedPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
     var playlistTracks by remember { mutableStateOf(emptyList<Track>()) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
+    var trackToAdd by remember { mutableStateOf<Track?>(null) }
     var playlistName by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf(preferences.getString("youtube_api_key", "").orEmpty()) }
@@ -226,6 +227,13 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                                 }
                                 refreshLibrary()
                             }
+                        },
+                        onAddToPlaylist = { track ->
+                            if (playlists.isEmpty()) {
+                                searchError = "Crie uma playlist na Biblioteca antes de adicionar faixas."
+                            } else {
+                                trackToAdd = track
+                            }
                         }
                     )
                     WRubyPage.LIBRARY -> LibraryScreen(
@@ -271,6 +279,34 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                 }
             }
         }
+    }
+
+    if (trackToAdd != null) {
+        AlertDialog(
+            onDismissRequest = { trackToAdd = null },
+            title = { Text("Adicionar à playlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    playlists.forEach { playlist ->
+                        TextButton(
+                            onClick = {
+                                val track = trackToAdd ?: return@TextButton
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        database.addTrackToPlaylist(playlist.id, track.id)
+                                    }
+                                    trackToAdd = null
+                                    refreshLibrary()
+                                }
+                            }
+                        ) { Text(playlist.name) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { trackToAdd = null }) { Text("Cancelar") }
+            }
+        )
     }
 
     if (showCreatePlaylist) {
@@ -359,7 +395,8 @@ private fun SearchScreen(
     loading: Boolean,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
-    onFavorite: (Track) -> Unit
+    onFavorite: (Track) -> Unit,
+    onAddToPlaylist: (Track) -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
     ScreenTitle("Buscar", "Pesquisa real pelo catálogo oficial do YouTube.")
@@ -385,6 +422,7 @@ private fun SearchScreen(
                     Column(modifier = Modifier.weight(1f)) { TrackRow(track) }
                     Column(horizontalAlignment = Alignment.End) {
                         TextButton(onClick = { onFavorite(track) }) { Text("Favoritar") }
+                        TextButton(onClick = { onAddToPlaylist(track) }) { Text("Adicionar") }
                         TextButton(
                             onClick = {
                                 uriHandler.openUri("https://www.youtube.com/watch?v=${track.id.substringAfter(':')}")
