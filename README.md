@@ -1,62 +1,65 @@
 # WRuby
 
-An online-only music player for Android.
+WRuby is an Android online music player project. Version 1.0 is under active implementation.
 
-## Non-negotiable product rules
+## Product rules
 
-- No local music library, local-file scanner, file picker for audio, or local audio playback.
-- No audio files are downloaded or stored by WRuby.
-- No advertising SDKs or ad-supported playback layer.
-- Online catalog providers are separate from the playback engine.
-- History, favorites, playlists and recommendation signals are app data, not audio files.
+- Online audio only. No local music scanner, audio file picker, local audio playback or audio-file downloads.
+- Local storage is limited to metadata and app data: favorites, playlists and listening history.
+- No advertising SDK or ad-supported playback layer.
+- Catalog metadata, playable stream resolution, playback, lyrics and external playlist imports are separate responsibilities.
+- A catalog result is not considered playable until a supported resolver returns a valid stream.
 
-## Technology
+## Current stack
 
-- Kotlin
-- Jetpack Compose
+- Kotlin and Jetpack Compose
 - AndroidX Media3 / ExoPlayer 1.11.1
 - MediaSessionService for background playback
-- SQLiteOpenHelper for lightweight metadata and listening-history persistence
-- Provider interfaces separating catalog, stream resolution, lyrics and playlist import
+- SQLiteOpenHelper for metadata and library persistence
+- Manual-only GitHub Actions build workflow
+- Gradle 9.8.1, Android Gradle Plugin 9.4.1, Kotlin 2.5.0
+
+Versions are pinned. Stable compatibility takes priority over selecting a newer component outside the published compatibility matrix. Recheck official release notes and compatibility tables before changing versions.
 
 ## Implemented foundation
 
-- Android application skeleton and first dark LiquidGlass-inspired home screen.
-- Media3 ExoPlayer hosted by a MediaSessionService.
-- Online catalog models and transient stream descriptors.
-- SQLite tables for track metadata, listening history, favorites, playlists and playlist items.
-- A first explainable MixEngine ranking candidates using completion, skips, favorites, recency, tags, genres and artist diversity.
-- Provider contracts and a playlist matching/import resolver.
-- Manual-only GitHub Actions workflow for debug APK builds.
+- Android app scaffold and initial Compose interface.
+- Media3 player hosted by a MediaSessionService.
+- Online-only track, stream and lyrics data models.
+- Persistent metadata database with track lookup, favorites, recent listening, playlist creation, renaming, deletion, listing and track membership operations.
+- Playlist metadata and history are stored locally; audio and stream URLs are not.
+- Initial explainable recommendation-ranking engine.
+- Provider contracts and external playlist matching logic.
+- Manual-only GitHub Actions workflow.
 
-The current screen and service are a foundation, not a finished player. No external provider is connected yet, and playback controls are not wired to the UI.
+## Version 1.0 work still required
 
-## Provider boundaries and requirements
+The repository is not yet a release-ready music player. The following areas still need implementation and validation:
+
+1. Roblox Mobile-inspired navigation and complete functional Compose screens.
+2. Search and catalog adapters with real provider responses, loading, empty and error states.
+3. A supported online stream resolver and end-to-end Media3 controller integration.
+4. Background playback validation, notification controls, queue management and audio focus handling.
+5. Spotify OAuth 2.0 Authorization Code with PKCE, metadata and playlist import. Spotify protected audio is not a playback source for WRuby.
+6. YouTube Music catalog/playlist integration, subject to the provider's current API availability and applicable terms. Unofficial endpoints are fragile and must not be represented as guaranteed.
+7. Lyrics through a separate provider with compatible terms and attribution. Spotify Web API does not provide a general lyrics endpoint.
+8. Functional search, favorites, playlist, history, mix, settings and now-playing screens.
+9. Automated unit/instrumentation tests, lint, build verification and a real-device test pass.
+
+## Provider boundaries
 
 ### YouTube Music
-The planned adapter covers catalog search, metadata, playlists and stream resolution where permitted. YouTube Music does not provide a general public Android playback API for third-party players. Any InnerTube/unofficial integration is fragile, can change without notice, and must be isolated behind its provider interface. Do not treat a catalog result as a playable stream until a valid stream resolver exists.
+
+Catalog lookup, metadata and playlist reading must be separated from stream resolution. A search result or video identifier is not a playable audio URL. Do not persist expiring stream URLs. Any unofficial integration can break without notice and must be isolated behind a provider adapter.
 
 ### Spotify
-The planned official Web API integration covers OAuth/PKCE account connection, metadata and playlist reading/import where the app is eligible. Importing a Spotify playlist means matching its track metadata to the online playback catalog. It does not unlock Spotify's protected audio streams or allow WRuby to act as a Spotify client.
 
-A Spotify Developer app and its Client ID/redirect configuration will be required before account connection can be tested.
+Use the official Web API for eligible account authorization, metadata and playlist reading. Importing a Spotify playlist means matching its metadata against a separate playback catalog. It does not provide access to Spotify's protected audio stream. A Spotify Developer Client ID and redirect URI will be required to test OAuth.
 
 ### Lyrics
-Spotify Web API does not expose a general-purpose lyrics endpoint. Lyrics therefore need a separate provider with compatible terms, attribution and availability. Spotify metadata can be used to identify the track for a lyrics lookup, but the lyrics must come from a source that actually licenses/provides them.
 
-## Recommendation engine
-
-The initial MixEngine uses:
-- play count and completion ratio
-- skips and early exits
-- favorites
-- recency and repetition penalty
-- artist, genre and tag affinity when catalog metadata exists
-- a small exploration factor
-- artist diversity while assembling the final queue
-
-The current engine is a first ranking implementation. It still needs tests, richer user-profile aggregation and feedback tuning against real listening sessions.
+Lyrics use an independent provider and must preserve required attribution. Lyrics availability is not guaranteed for every track.
 
 ## Build
 
-The repository uses a manual-only GitHub Actions workflow (workflow_dispatch). It installs Gradle 9.6.0 and runs assembleDebug. No build has been run against the current initial scaffold yet.
+Run the WRuby Android workflow manually using workflow_dispatch. The workflow is intentionally not triggered on every commit. A successful build is not equivalent to a successful playback/provider/device test.
