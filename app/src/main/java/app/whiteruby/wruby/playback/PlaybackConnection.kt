@@ -33,6 +33,15 @@ class PlaybackConnection(context: Context) {
             return
         }
 
+        if (stream.expiresAtEpochMs?.let { it <= System.currentTimeMillis() } == true) {
+            onError(IllegalStateException("The stream URL has expired; resolve it again."))
+            return
+        }
+        if (stream.headers.isNotEmpty()) {
+            onError(UnsupportedOperationException("Per-stream HTTP headers are not supported by this controller adapter yet."))
+            return
+        }
+
         val uri = Uri.parse(stream.url)
         if (!uri.scheme.equals("https", ignoreCase = true) || uri.host.isNullOrBlank()) {
             onError(IllegalArgumentException("WRuby accepts valid HTTPS streams only."))
