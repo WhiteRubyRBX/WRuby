@@ -105,7 +105,8 @@ class JamendoCatalogProvider(
                 val artist = item.optString("artist_name").ifBlank { "Artista independente" }
                 val image = item.optString("image").takeIf { it.isNotBlank() && it != "null" }
                 val license = item.optString("license_ccurl")
-                    .takeIf { it.startsWith("https://") }
+                    .takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                    ?.replaceFirst("http://", "https://")
                 val durationSeconds = item.optLong("duration").takeIf { it > 0L }
                 add(
                     Track(
