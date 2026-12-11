@@ -37,6 +37,7 @@ class JamendoCatalogProvider(
                     "search" to query,
                     "limit" to limit.coerceIn(1, 50).toString(),
                     "audioformat" to "mp32",
+                    "track_type" to "single albumtrack",
                     "include" to "licenses"
                 )
             )
@@ -107,6 +108,7 @@ class JamendoCatalogProvider(
                 val license = item.optString("license_ccurl")
                     .takeIf { it.startsWith("https://") || it.startsWith("http://") }
                     ?.replaceFirst("http://", "https://")
+                if (license?.contains("creativecommons.org/licenses/") != true) continue
                 val durationSeconds = item.optLong("duration").takeIf { it > 0L }
                 add(
                     Track(
