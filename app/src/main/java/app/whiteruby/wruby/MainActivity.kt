@@ -153,16 +153,24 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                 val stream = withContext(Dispatchers.IO) {
                     JamendoCatalogProvider(jamendoClientId).resolveStream(track)
                 }
-                playback.play(track, stream) { error ->
-                    playbackError = error.message ?: "Falha ao iniciar a reprodução."
-                    isPlaying = false
-                }
                 nowPlaying = track
-                isPlaying = true
-                withContext(Dispatchers.IO) {
-                    database.recordPlay(track.id, 0L, completed = false, skipped = false)
-                }
-                recent = withContext(Dispatchers.IO) { database.recentTracks(20) }
+                playback.play(
+                    track = track,
+                    stream = stream,
+                    onError = { error ->
+                        playbackError = error.message ?: "Falha ao iniciar a reprodução."
+                        isPlaying = false
+                    },
+                    onReady = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                database.recordPlay(track.id, 0L, completed = false, skipped = false)
+                                recent = database.recentTracks(20)
+                            }
+                        }
+                    },
+                    onIsPlayingChanged = { playing -> isPlaying = playing }
+                )
             } catch (error: Exception) {
                 playbackError = error.message ?: "Não foi possível resolver o áudio."
                 isPlaying = false
