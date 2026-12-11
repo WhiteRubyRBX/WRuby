@@ -128,7 +128,7 @@ class YouTubeDataApiCatalog(
             title = optString("title", "Sem título"),
             artist = optString("channelTitle", "Artista desconhecido"),
             artworkUrl = artwork,
-            source = CatalogSource.YOUTUBE_MUSIC
+            source = CatalogSource.YOUTUBE_DATA_API
         )
     }
 
