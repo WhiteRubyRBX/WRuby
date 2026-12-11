@@ -250,7 +250,7 @@ class WRubyDatabase(context: Context) : SQLiteOpenHelper(
             put("added_at", System.currentTimeMillis())
         }
         db.insertWithOnConflict("playlist_tracks", null, values, SQLiteDatabase.CONFLICT_REPLACE)
-        db.execSQL("UPDATE playlists SET updated_at = ? WHERE id = ?", arrayOf(System.currentTimeMillis(), playlistId))
+        db.execSQL("UPDATE playlists SET updated_at = ? WHERE id = ?", arrayOf<Any>(System.currentTimeMillis(), playlistId))
     }
 
     fun removeTrackFromPlaylist(playlistId: String, trackId: String) {
