@@ -19,6 +19,7 @@ data class Track(
 
 enum class CatalogSource {
     YOUTUBE_MUSIC,
+    YOUTUBE_DATA_API,
     SPOTIFY_METADATA,
     OTHER;
 
