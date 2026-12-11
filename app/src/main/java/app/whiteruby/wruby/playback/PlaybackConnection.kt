@@ -76,6 +76,20 @@ class PlaybackConnection(context: Context) {
         )
     }
 
+    fun pause() {
+        controllerFuture.addListener(
+            { runCatching { controllerFuture.get().pause() } },
+            ContextCompat.getMainExecutor(appContext)
+        )
+    }
+
+    fun resume() {
+        controllerFuture.addListener(
+            { runCatching { controllerFuture.get().play() } },
+            ContextCompat.getMainExecutor(appContext)
+        )
+    }
+
     fun release() {
         MediaController.releaseFuture(controllerFuture)
     }
