@@ -5,13 +5,19 @@ import app.whiteruby.wruby.data.PlaylistTrack
 import app.whiteruby.wruby.data.StreamDescriptor
 import app.whiteruby.wruby.data.Track
 
+/** Catalog metadata and playable media are deliberately separate capabilities. */
 interface OnlineCatalogProvider {
     val providerId: String
 
     suspend fun searchTracks(query: String, limit: Int = 25): List<Track>
-    suspend fun resolveStream(track: Track): StreamDescriptor
     suspend fun getTrackDetails(trackId: String): Track?
     suspend fun getPlaylist(playlistId: String): List<Track>
+}
+
+/** Implementations must return a lawful, temporary HTTPS stream, never a local file path. */
+interface StreamResolver {
+    val resolverId: String
+    suspend fun resolveStream(track: Track): StreamDescriptor
 }
 
 interface LyricsProvider {
@@ -25,8 +31,8 @@ interface ExternalPlaylistProvider {
 }
 
 /**
- * Imports external playlist metadata by matching each item against an online playback
- * catalog. The imported playlist stores WRuby catalog IDs, never protected provider audio.
+ * Imports external playlist metadata by matching each item against an online catalog.
+ * Only matched catalog metadata is stored in WRuby; source audio is never imported.
  */
 class PlaylistImportResolver(
     private val playbackCatalog: OnlineCatalogProvider
