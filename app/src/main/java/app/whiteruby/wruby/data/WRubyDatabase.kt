@@ -259,7 +259,7 @@ class WRubyDatabase(context: Context) : SQLiteOpenHelper(
         )
         writableDatabase.execSQL(
             "UPDATE playlists SET updated_at = ? WHERE id = ?",
-            arrayOf(System.currentTimeMillis(), playlistId)
+            arrayOf<Any>(System.currentTimeMillis(), playlistId)
         )
     }
 
