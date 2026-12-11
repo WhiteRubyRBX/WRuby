@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,10 +59,13 @@ import app.whiteruby.wruby.data.UserPlaylist
 import app.whiteruby.wruby.data.WRubyDatabase
 import app.whiteruby.wruby.playback.PlaybackConnection
 import app.whiteruby.wruby.providers.YouTubeDataApiCatalog
+import app.whiteruby.wruby.providers.JamendoCatalogProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+private enum class SearchSource { JAMENDO, YOUTUBE }
 
 private enum class WRubyPage(val label: String, val icon: ImageVector) {
     HOME("Início", Icons.Rounded.Home),
@@ -72,8 +77,6 @@ private enum class WRubyPage(val label: String, val icon: ImageVector) {
 
 class MainActivity : ComponentActivity() {
     private lateinit var database: WRubyDatabase
-    private var playbackConnection: PlaybackConnection? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         database = WRubyDatabase(applicationContext)
@@ -82,17 +85,6 @@ class MainActivity : ComponentActivity() {
                 WRubyApp(database = database, preferences = getSharedPreferences("wruby-settings", MODE_PRIVATE))
             }
         }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        playbackConnection = PlaybackConnection(this)
-    }
-
-    override fun onStop() {
-        playbackConnection?.release()
-        playbackConnection = null
-        super.onStop()
     }
 
     override fun onDestroy() {
@@ -128,10 +120,57 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
     var searchQuery by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf(preferences.getString("youtube_api_key", "").orEmpty()) }
     var apiKeySaved by remember { mutableStateOf(apiKey.isNotBlank()) }
+    var jamendoClientId by remember { mutableStateOf(preferences.getString("jamendo_client_id", "").orEmpty()) }
+    var jamendoSaved by remember { mutableStateOf(jamendoClientId.isNotBlank()) }
+    var searchSource by remember { mutableStateOf(SearchSource.JAMENDO) }
+    var nowPlaying by remember { mutableStateOf<Track?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var resolvingTrackId by remember { mutableStateOf<String?>(null) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
     var searchResults by remember { mutableStateOf(emptyList<Track>()) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var searching by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val playback = remember(context) { PlaybackConnection(context) }
+    DisposableEffect(playback) {
+        onDispose { playback.release() }
+    }
+
+    fun startPlayback(track: Track) {
+        if (track.source != app.whiteruby.wruby.data.CatalogSource.JAMENDO) {
+            playbackError = "Esta faixa não possui uma fonte de áudio compatível."
+            return
+        }
+        if (jamendoClientId.isBlank()) {
+            playbackError = "Configure seu Jamendo Client ID em Perfil."
+            return
+        }
+        scope.launch {
+            resolvingTrackId = track.id
+            playbackError = null
+            try {
+                val stream = withContext(Dispatchers.IO) {
+                    JamendoCatalogProvider(jamendoClientId).resolveStream(track)
+                }
+                playback.play(track, stream) { error ->
+                    playbackError = error.message ?: "Falha ao iniciar a reprodução."
+                    isPlaying = false
+                }
+                nowPlaying = track
+                isPlaying = true
+                withContext(Dispatchers.IO) {
+                    database.recordPlay(track.id, 0L, completed = false, skipped = false)
+                }
+                refreshLibrary()
+            } catch (error: Exception) {
+                playbackError = error.message ?: "Não foi possível resolver o áudio."
+                isPlaying = false
+            } finally {
+                resolvingTrackId = null
+            }
+        }
+    }
 
     suspend fun refreshLibrary() {
         val result = withContext(Dispatchers.IO) {
@@ -185,6 +224,28 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                     .padding(horizontal = 20.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (nowPlaying != null) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xAA2B394A))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("TOCANDO AGORA", color = Color(0xFFB5EAD7), fontSize = 10.sp)
+                                Text(nowPlaying?.title.orEmpty(), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(nowPlaying?.artist.orEmpty(), color = Color(0xFFADB8C8), fontSize = 11.sp)
+                            }
+                            TextButton(onClick = {
+                                if (isPlaying) playback.pause() else playback.resume()
+                                isPlaying = !isPlaying
+                            }) { Text(if (isPlaying) "Pausar" else "Retomar") }
+                        }
+                    }
+                }
+                playbackError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
                 when (page) {
                     WRubyPage.HOME -> HomeScreen(
                         recent = recent,
@@ -197,16 +258,30 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                         results = searchResults,
                         error = searchError,
                         loading = searching,
+                        source = searchSource,
+                        resolvingTrackId = resolvingTrackId,
+                        onSourceChange = { searchSource = it; searchResults = emptyList(); searchError = null },
                         onQueryChange = { searchQuery = it },
                         onSearch = {
-                            if (apiKey.isBlank()) {
-                                searchError = "Configure a chave da YouTube Data API no Perfil."
+                            val missingCredential = when (searchSource) {
+                                SearchSource.JAMENDO -> jamendoClientId.isBlank()
+                                SearchSource.YOUTUBE -> apiKey.isBlank()
+                            }
+                            if (missingCredential) {
+                                searchError = if (searchSource == SearchSource.JAMENDO)
+                                    "Configure seu Jamendo Client ID em Perfil."
+                                else "Configure a chave da YouTube Data API em Perfil."
                             } else {
                                 scope.launch {
                                     searching = true
                                     searchError = null
                                     try {
-                                        val tracks = YouTubeDataApiCatalog(apiKey).searchTracks(searchQuery, 25)
+                                        val tracks = withContext(Dispatchers.IO) {
+                                            when (searchSource) {
+                                                SearchSource.JAMENDO -> JamendoCatalogProvider(jamendoClientId).searchTracks(searchQuery, 25)
+                                                SearchSource.YOUTUBE -> YouTubeDataApiCatalog(apiKey).searchTracks(searchQuery, 25)
+                                            }
+                                        }
                                         searchResults = tracks
                                         withContext(Dispatchers.IO) {
                                             tracks.forEach(database::saveTrack)
@@ -220,6 +295,7 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                                 }
                             }
                         },
+                        onPlay = ::startPlayback,
                         onFavorite = { track ->
                             scope.launch {
                                 withContext(Dispatchers.IO) {
@@ -274,6 +350,14 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                             preferences.edit().putString("youtube_api_key", apiKey.trim()).apply()
                             apiKey = apiKey.trim()
                             apiKeySaved = apiKey.isNotBlank()
+                        },
+                        jamendoClientId = jamendoClientId,
+                        jamendoSaved = jamendoSaved,
+                        onJamendoClientIdChange = { jamendoClientId = it; jamendoSaved = false },
+                        onSaveJamendoClientId = {
+                            preferences.edit().putString("jamendo_client_id", jamendoClientId.trim()).apply()
+                            jamendoClientId = jamendoClientId.trim()
+                            jamendoSaved = jamendoClientId.isNotBlank()
                         }
                     )
                 }
@@ -393,19 +477,31 @@ private fun SearchScreen(
     results: List<Track>,
     error: String?,
     loading: Boolean,
+    source: SearchSource,
+    resolvingTrackId: String?,
+    onSourceChange: (SearchSource) -> Unit,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
+    onPlay: (Track) -> Unit,
     onFavorite: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
-    ScreenTitle("Buscar", "Pesquisa real pelo catálogo oficial do YouTube.")
+    ScreenTitle("Buscar", "Jamendo oferece faixas licenciadas e reprodução online; YouTube fornece metadados.")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { onSourceChange(SearchSource.JAMENDO) }) {
+            Text(if (source == SearchSource.JAMENDO) "● Jamendo" else "Jamendo")
+        }
+        TextButton(onClick = { onSourceChange(SearchSource.YOUTUBE) }) {
+            Text(if (source == SearchSource.YOUTUBE) "● YouTube" else "YouTube")
+        }
+    }
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        label = { Text("Música, artista ou vídeo") },
+        label = { Text("Música ou artista") },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) }
     )
     Button(onClick = onSearch, enabled = query.isNotBlank() && !loading) {
@@ -414,20 +510,35 @@ private fun SearchScreen(
     if (loading) CircularProgressIndicator()
     error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp) }
     if (results.isEmpty() && !loading && error == null) {
-        EmptyState("Configure sua chave da YouTube Data API em Perfil para pesquisar.")
+        EmptyState(if (source == SearchSource.JAMENDO)
+            "Configure seu Jamendo Client ID em Perfil para buscar e reproduzir músicas."
+        else "Configure sua chave da YouTube Data API em Perfil para buscar metadados.")
     } else {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(results, key = { it.id }) { track ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) { TrackRow(track) }
                     Column(horizontalAlignment = Alignment.End) {
+                        if (track.source == app.whiteruby.wruby.data.CatalogSource.JAMENDO) {
+                            TextButton(
+                                enabled = resolvingTrackId != track.id,
+                                onClick = { onPlay(track) }
+                            ) { Text(if (resolvingTrackId == track.id) "Carregando..." else "Tocar") }
+                        } else {
+                            TextButton(
+                                onClick = {
+                                    uriHandler.openUri("https://www.youtube.com/watch?v=${track.id.substringAfter(':')}")
+                                }
+                            ) { Text("Abrir no YouTube") }
+                        }
                         TextButton(onClick = { onFavorite(track) }) { Text("Favoritar") }
                         TextButton(onClick = { onAddToPlaylist(track) }) { Text("Adicionar") }
-                        TextButton(
-                            onClick = {
-                                uriHandler.openUri("https://www.youtube.com/watch?v=${track.id.substringAfter(':')}")
-                            }
-                        ) { Text("Ver no YouTube") }
+                        if (track.sourceUrl != null) {
+                            TextButton(onClick = { uriHandler.openUri(track.sourceUrl) }) { Text("Origem") }
+                        }
+                        if (track.licenseUrl != null) {
+                            TextButton(onClick = { uriHandler.openUri(track.licenseUrl) }) { Text("Licença") }
+                        }
                     }
                 }
             }
@@ -506,9 +617,27 @@ private fun ProfileScreen(
     apiKey: String,
     saved: Boolean,
     onApiKeyChange: (String) -> Unit,
-    onSaveApiKey: () -> Unit
+    onSaveApiKey: () -> Unit,
+    jamendoClientId: String,
+    jamendoSaved: Boolean,
+    onJamendoClientIdChange: (String) -> Unit,
+    onSaveJamendoClientId: () -> Unit
 ) {
     ScreenTitle("Perfil", "Configurações do WRuby")
+    InfoPanel(
+        title = "Jamendo (catálogo reproduzível)",
+        description = "Crie um Client ID gratuito no portal de desenvolvedores do Jamendo. O catálogo fornece faixas publicadas sob licenças Creative Commons; o WRuby mostra a origem e a licença de cada faixa."
+    )
+    OutlinedTextField(
+        value = jamendoClientId,
+        onValueChange = onJamendoClientIdChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text("Jamendo Client ID") }
+    )
+    Button(onClick = onSaveJamendoClientId, enabled = jamendoClientId.isNotBlank()) {
+        Text(if (jamendoSaved) "Client ID salvo" else "Salvar Client ID")
+    }
     InfoPanel(
         title = "YouTube Data API",
         description = "A chave habilita pesquisa e metadados oficiais. Ela não libera áudio. Restrinja a chave no Google Cloud ao app Android e à YouTube Data API v3."
