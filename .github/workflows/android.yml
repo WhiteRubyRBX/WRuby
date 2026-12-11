@@ -11,8 +11,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build debug APK
+  verify:
+    name: Verify and build debug APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -26,6 +26,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.8.1"
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+      - name: Run Android lint
+        run: gradle --no-daemon lintDebug
       - name: Assemble debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
