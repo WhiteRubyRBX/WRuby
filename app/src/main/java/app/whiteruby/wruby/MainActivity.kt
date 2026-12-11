@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -203,16 +204,18 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                                 scope.launch {
                                     searching = true
                                     searchError = null
-                                    runCatching {
-                                        YouTubeDataApiCatalog(apiKey).searchTracks(searchQuery, 25)
-                                    }.onSuccess { tracks ->
+                                    try {
+                                        val tracks = YouTubeDataApiCatalog(apiKey).searchTracks(searchQuery, 25)
                                         searchResults = tracks
-                                        withContext(Dispatchers.IO) { tracks.forEach(database::saveTrack) }
+                                        withContext(Dispatchers.IO) {
+                                            tracks.forEach(database::saveTrack)
+                                        }
                                         if (tracks.isEmpty()) searchError = "Nenhum resultado encontrado."
-                                    }.onFailure { error ->
+                                    } catch (error: Exception) {
                                         searchError = error.message ?: "Falha ao consultar o catálogo."
+                                    } finally {
+                                        searching = false
                                     }
-                                    searching = false
                                 }
                             }
                         },
@@ -358,6 +361,7 @@ private fun SearchScreen(
     onSearch: () -> Unit,
     onFavorite: (Track) -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     ScreenTitle("Buscar", "Pesquisa real pelo catálogo oficial do YouTube.")
     OutlinedTextField(
         value = query,
@@ -379,7 +383,14 @@ private fun SearchScreen(
             items(results, key = { it.id }) { track ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) { TrackRow(track) }
-                    TextButton(onClick = { onFavorite(track) }) { Text("Favoritar") }
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(onClick = { onFavorite(track) }) { Text("Favoritar") }
+                        TextButton(
+                            onClick = {
+                                uriHandler.openUri("https://www.youtube.com/watch?v=${track.id.substringAfter(':')}")
+                            }
+                        ) { Text("Ver no YouTube") }
+                    }
                 }
             }
         }
