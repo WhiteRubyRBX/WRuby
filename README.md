@@ -24,7 +24,7 @@ Versions are pinned. Stable compatibility takes priority over selecting a newer 
 ## Implemented foundation
 
 - Android app scaffold and five-section navigation: Home, Discover, Search, Library and Profile.
-- Local playlist creation, listing, opening and deletion.
+- Local playlist creation, listing, opening, deletion and adding/removing catalog tracks.
 - Favorites and recent-listening views backed by the metadata database.
 - Media3 playback service with audio focus and headphone-disconnection handling.
 - App-side MediaController connection and HTTPS-only stream submission contract.
