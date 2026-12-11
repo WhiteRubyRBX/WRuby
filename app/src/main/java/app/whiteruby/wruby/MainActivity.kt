@@ -478,7 +478,6 @@ private fun LibraryScreen(
         EmptyState("Você ainda não criou playlists.")
     } else {
         LazyColumn(
-            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(playlists, key = { it.id }) { playlist ->
