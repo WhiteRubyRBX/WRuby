@@ -7,9 +7,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.core.content.ContextCompat
 import app.whiteruby.wruby.data.StreamDescriptor
 import app.whiteruby.wruby.data.Track
-import com.google.common.util.concurrent.ListenableFuture
 
 /**
  * App-side connection to the MediaSessionService.
@@ -17,7 +17,7 @@ import com.google.common.util.concurrent.ListenableFuture
  */
 class PlaybackConnection(context: Context) {
     private val appContext = context.applicationContext
-    private val controllerFuture: ListenableFuture<MediaController> =
+    private val controllerFuture =
         MediaController.Builder(
             appContext,
             SessionToken(appContext, ComponentName(appContext, WRubyPlaybackService::class.java))
@@ -51,7 +51,7 @@ class PlaybackConnection(context: Context) {
         val item = MediaItem.Builder()
             .setMediaId(track.id)
             .setUri(uri)
-            .apply { stream.mimeType?.let(::setMimeType) }
+            .apply { if (stream.mimeType != null) setMimeType(stream.mimeType) }
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(track.title)
@@ -72,7 +72,7 @@ class PlaybackConnection(context: Context) {
                     }
                 }.onFailure(onError)
             },
-            appContext.mainExecutor
+            ContextCompat.getMainExecutor(appContext)
         )
     }
 
