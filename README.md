@@ -41,13 +41,13 @@ Versions are pinned. Stable compatibility takes priority over selecting a newer 
 
 ## Current limitations
 
-This repository is not a release-ready music player yet. The user interface is functional for local library management, but online catalog search and audio playback are intentionally not presented as working features until their providers are implemented and tested.
+This repository now has a real online playback path through Jamendo and AndroidX Media3, but it is not yet a release-validated music player. The Jamendo path requires a developer Client ID and still needs a successful CI build plus testing on a physical Android device.
 
-1. Jamendo streaming is implemented through its official read API. A Jamendo developer Client ID is required in Profile. The catalog contains Creative Commons tracks, not the complete commercial music catalogs of Spotify or YouTube Music.
+1. Jamendo streaming is implemented through its official read API. A Jamendo developer Client ID is required in Profile. The catalog contains Creative Commons tracks, not the complete commercial music catalogs of Spotify or YouTube Music. Stream availability depends on each track and Jamendo's service.
 2. YouTube Data API search returns metadata only, not playable audio. Results can be opened in the official YouTube app/site.
 3. Spotify Authorization Code with PKCE, secure token storage/refresh, and UI connection flow remain to be implemented. The playlist adapter itself is present but cannot authenticate until that flow supplies an access token.
 4. The official YouTube Data API adapter is not the YouTube Music app API and does not expose audio streams. No hidden-API scraping or DRM/access-control circumvention is implemented.
-5. Queue management, advanced now-playing screen, notification controls and real-device playback tests remain.
+5. Queue management, advanced now-playing screen and real-device playback tests remain. The current mini-player supports pause/resume.
 6. Lyrics fallback providers, attribution review and broader matching tests remain.
 7. Database instrumentation tests, provider tests and a full device validation pass remain.
 
