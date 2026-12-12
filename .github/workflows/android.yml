@@ -26,9 +26,12 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default "tools" package is obsolete and makes setup fail.
+          packages: platform-tools
 
       - name: Install Android SDK packages
-        run: sdkmanager --install "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
+        run: sdkmanager --install "platform-tools" "platforms;android-37-ext2"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
