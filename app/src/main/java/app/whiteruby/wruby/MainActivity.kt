@@ -131,6 +131,8 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
     var searching by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var authState by remember { mutableStateOf(WRubyAuthStore(context).hasSavedSession()) }
+    var showWelcome by remember { mutableStateOf(!preferences.getBoolean("welcome_seen", false)) }
     val playback = remember(context) { PlaybackConnection(context) }
     DisposableEffect(playback) {
         onDispose { playback.release() }
@@ -198,6 +200,18 @@ private fun WRubyApp(database: WRubyDatabase, preferences: SharedPreferences) {
                 database.playlistTracks(playlist.id)
             }
         }
+    }
+
+    if (!authState) {
+        WRubyAuthGate(
+            showWelcome = showWelcome,
+            onWelcomeContinue = {
+                preferences.edit().putBoolean("welcome_seen", true).apply()
+                showWelcome = false
+            },
+            onAuthenticated = { authState = true }
+        )
+        return
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF10131A)) {
