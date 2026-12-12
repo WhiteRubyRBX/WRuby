@@ -16,7 +16,7 @@ WRuby is an Android online music player project. Version 1.0 is under active imp
 - AndroidX Media3 / ExoPlayer 1.11.1
 - MediaSessionService and app-side MediaController connection
 - SQLiteOpenHelper for metadata and library persistence
-- Manual-only GitHub Actions workflow
+- Local/manual Gradle build; GitHub Actions workflow removed by request
 - Gradle 9.8.1, Android Gradle Plugin 9.4.1, Kotlin 2.5.0, JDK 17
 
 Versions are pinned. Stable compatibility takes priority over selecting a newer component outside the published compatibility matrix. Recheck official release notes and compatibility tables before changing versions.
@@ -33,11 +33,12 @@ Versions are pinned. Stable compatibility takes priority over selecting a newer 
 - Persistent metadata database; audio bytes, local file paths and expiring stream URLs are not persisted.
 - Explainable recommendation-ranking engine with deterministic tests.
 - Provider contracts with separate catalog and stream-resolver interfaces, plus external playlist matching logic.
-- Official YouTube Data API v3 catalog adapter for music-category search and playlist metadata; API key is entered at runtime and not committed to the repository.
+- YouTube Music WebView sign-in gate with local encrypted session-cookie storage using Android Keystore; account identity lookup and authenticated InnerTube requests are not yet implemented.
+- Official YouTube Data API v3 catalog adapter for music-category search and playlist metadata; its developer API key remains separate from the YouTube Music account session.
 - Official Jamendo API catalog and stream resolver for tracks published under Creative Commons licenses. Jamendo source and license attribution are persisted with metadata; audio URLs remain transient.
 - Official Spotify playlist metadata adapter using the current `/playlists/{id}/items` endpoint; it expects a valid OAuth access-token supplier.
 - LRCLIB exact-match lyrics adapter with track-ID association.
-- Manual GitHub Actions workflow that runs unit tests, Android lint and a debug build.
+- No GitHub Actions workflow; builds are run locally with Gradle.
 
 ## Current limitations
 
@@ -45,11 +46,12 @@ This repository now has a real online playback path through Jamendo and AndroidX
 
 1. Jamendo streaming is implemented through its official read API. A Jamendo developer Client ID is required in Profile. The catalog contains Creative Commons tracks, not the complete commercial music catalogs of Spotify or YouTube Music. Stream availability depends on each track and Jamendo's service.
 2. YouTube Data API search returns metadata only, not playable audio. Results can be opened in the official YouTube app/site.
-3. Spotify Authorization Code with PKCE, secure token storage/refresh, and UI connection flow remain to be implemented. The playlist adapter itself is present but cannot authenticate until that flow supplies an access token.
-4. The official YouTube Data API adapter is not the YouTube Music app API and does not expose audio streams. No hidden-API scraping or DRM/access-control circumvention is implemented.
-5. Queue management, advanced now-playing screen and real-device playback tests remain. The current mini-player supports pause/resume.
-6. Lyrics fallback providers, attribution review and broader matching tests remain.
-7. Database instrumentation tests, provider tests and a full device validation pass remain.
+3. YouTube Music login currently captures and encrypts a session cookie after WebView sign-in. It does not yet fetch the user's account profile or make authenticated YouTube Music API requests; cookie presence is not proof that a session is still valid. Account lookup, live session validation and authenticated InnerTube integration remain to be implemented and tested.
+4. Spotify Authorization Code with PKCE, secure token storage/refresh, and UI connection flow remain to be implemented. The playlist adapter itself is present but cannot authenticate until that flow supplies an access token.
+5. The official YouTube Data API adapter is not the YouTube Music app API and does not expose audio streams. No protected audio extraction or DRM/access-control circumvention is implemented.
+6. Queue management, advanced now-playing screen and real-device playback tests remain. The current mini-player supports pause/resume.
+7. Lyrics fallback providers, attribution review and broader matching tests remain.
+8. Database instrumentation tests, provider tests and a full device validation pass remain.
 
 ## Provider boundaries
 
@@ -73,4 +75,4 @@ Lyrics use an independent provider and must preserve required attribution. Lyric
 
 The YouTube Data API key and Jamendo Client ID are stored in the app's private preferences for convenience, but Android client IDs/keys are extractable. Restrict it in Google Cloud to the Android package/signing certificate and YouTube Data API v3; never treat it as a server secret. Spotify tokens must not be hardcoded or committed.
 
-Run the WRuby Android workflow manually using workflow_dispatch. The workflow is intentionally not triggered on every commit. It runs unit tests, Android lint and a debug build. A successful build is not equivalent to a successful provider or playback test.
+GitHub Actions has been removed. Build locally with `./gradlew testDebugUnitTest lintDebug assembleDebug`. A successful build is not equivalent to a successful provider, account-session or playback test.
