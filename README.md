@@ -16,7 +16,7 @@ WRuby is an Android online music player project. Version 1.0 is under active imp
 - AndroidX Media3 / ExoPlayer 1.11.1
 - MediaSessionService and app-side MediaController connection
 - SQLiteOpenHelper for metadata and library persistence
-- Local/manual Gradle build; GitHub Actions workflow removed by request
+- Manual-only GitHub Actions workflow; no automatic build on commits or pull requests
 - Gradle 9.8.1, Android Gradle Plugin 9.4.1, Kotlin 2.5.0, JDK 17
 
 Versions are pinned. Stable compatibility takes priority over selecting a newer component outside the published compatibility matrix. Recheck official release notes and compatibility tables before changing versions.
@@ -38,7 +38,7 @@ Versions are pinned. Stable compatibility takes priority over selecting a newer 
 - Official Jamendo API catalog and stream resolver for tracks published under Creative Commons licenses. Jamendo source and license attribution are persisted with metadata; audio URLs remain transient.
 - Official Spotify playlist metadata adapter using the current `/playlists/{id}/items` endpoint; it expects a valid OAuth access-token supplier.
 - LRCLIB exact-match lyrics adapter with track-ID association.
-- No GitHub Actions workflow; builds are run locally with Gradle.
+- GitHub Actions can be started manually from the Actions tab using the WRuby Android workflow. It runs unit tests, Android lint and a debug build.
 
 ## Current limitations
 
@@ -75,4 +75,4 @@ Lyrics use an independent provider and must preserve required attribution. Lyric
 
 The YouTube Data API key and Jamendo Client ID are stored in the app's private preferences for convenience, but Android client IDs/keys are extractable. Restrict it in Google Cloud to the Android package/signing certificate and YouTube Data API v3; never treat it as a server secret. Spotify tokens must not be hardcoded or committed.
 
-GitHub Actions has been removed. Build locally with `./gradlew testDebugUnitTest lintDebug assembleDebug`. A successful build is not equivalent to a successful provider, account-session or playback test.
+Open the repository's Actions tab, select **WRuby Android**, choose **Run workflow**, and confirm the `main` branch. The workflow runs only when manually started. A successful build is not equivalent to a successful provider, account-session or playback test.
