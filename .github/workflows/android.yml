@@ -31,7 +31,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android SDK packages
-        run: sdkmanager --install "platform-tools" "platforms;android-37-ext2"
+        run: sdkmanager --install "platform-tools" "platforms;android-37.2"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
